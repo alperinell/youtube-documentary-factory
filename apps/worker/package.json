@@ -1,0 +1,31 @@
+{
+  "name": "@factory/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@factory/config": "workspace:*",
+    "@factory/database": "workspace:*",
+    "@factory/ideation": "workspace:*",
+    "@factory/research": "workspace:*",
+    "@factory/script": "workspace:*",
+    "@factory/storyboard": "workspace:*",
+    "@factory/assets": "workspace:*",
+    "@factory/voiceover": "workspace:*",
+    "@factory/renderer": "workspace:*",
+    "@factory/observability": "workspace:*",
+    "@factory/pipeline": "workspace:*",
+    "@factory/providers": "workspace:*",
+    "better-sqlite3": "^12.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup --config tsup.config.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --max-warnings=0"
+  }
+}

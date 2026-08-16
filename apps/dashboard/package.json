@@ -1,0 +1,33 @@
+{
+  "name": "@factory/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@factory/config": "workspace:*",
+    "@factory/assets": "workspace:*",
+    "@factory/database": "workspace:*",
+    "@factory/ideation": "workspace:*",
+    "@factory/research": "workspace:*",
+    "@factory/renderer": "workspace:*",
+    "@factory/script": "workspace:*",
+    "@factory/storyboard": "workspace:*",
+    "@factory/voiceover": "workspace:*",
+    "@factory/shared": "workspace:*",
+    "next": "^16.3.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "typescript": "^5.9.3"
+  }
+}

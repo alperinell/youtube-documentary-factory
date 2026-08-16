@@ -1,0 +1,10 @@
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { SqliteDatabase, sqliteFilenameFromUrl } from "./index.js";
+const configuredFilename = sqliteFilenameFromUrl(process.env.DATABASE_URL ?? "file:../../data/documentary-factory.db");
+const filename = configuredFilename === ":memory:" ? configuredFilename : resolve(process.cwd(), configuredFilename);
+if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true });
+const db = new SqliteDatabase({ filename });
+db.migrate();
+if (process.argv[2] === "seed") db.seed();
+db.close();

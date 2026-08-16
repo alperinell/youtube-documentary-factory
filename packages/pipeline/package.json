@@ -1,0 +1,5 @@
+{
+  "name": "@factory/pipeline", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts",
+  "dependencies": { "@factory/database": "workspace:*", "@factory/domain": "workspace:*", "@factory/observability": "workspace:*", "@factory/shared": "workspace:*" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}

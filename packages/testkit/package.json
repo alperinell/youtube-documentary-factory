@@ -1,0 +1,4 @@
+{
+  "name": "@factory/testkit", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts",
+  "dependencies": { "@factory/database": "workspace:*", "@factory/observability": "workspace:*", "@factory/providers": "workspace:*" }, "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}

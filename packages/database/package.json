@@ -1,0 +1,6 @@
+{
+  "name": "@factory/database", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts",
+  "dependencies": { "@factory/domain": "workspace:*", "@factory/shared": "workspace:*", "better-sqlite3": "^12.6.2" },
+  "devDependencies": { "@types/better-sqlite3": "^7.6.13", "tsx": "^4.21.0" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "db:migrate": "tsx src/cli.ts migrate", "db:seed": "tsx src/cli.ts seed" }
+}

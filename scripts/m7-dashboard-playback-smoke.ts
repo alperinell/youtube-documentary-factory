@@ -1,0 +1,10 @@
+process.env.DATABASE_URL = "file:data/milestone-7-boeing.db";
+process.env.FREE_MODE = "true";
+const { GET } = await import("../apps/dashboard/app/api/projects/[projectId]/render/video/route.ts");
+const projectId = "project_1696c305-dbb6-4f74-b610-f69cd4b7c548";
+const response = await GET(new Request(`http://localhost/api/projects/${projectId}/render/video`, { headers: { range: "bytes=0-1023" } }), { params: Promise.resolve({ projectId }) });
+const bytes = new Uint8Array(await response.arrayBuffer());
+const signature = new TextDecoder().decode(bytes.slice(4, 8));
+const result = { status: response.status, contentType: response.headers.get("content-type"), acceptRanges: response.headers.get("accept-ranges"), contentRange: response.headers.get("content-range"), byteCount: bytes.length, mp4Signature: signature };
+process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+if (response.status !== 206 || signature !== "ftyp" || bytes.length !== 1024) process.exitCode = 1;
