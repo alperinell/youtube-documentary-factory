@@ -22,7 +22,7 @@ function parseRange(range: string | null, size: number) {
 function scopedVideoPath(projectId: string, persistedPath: string, renderCacheDirectory: string) {
   if (!/^[a-zA-Z0-9_-]+$/.test(projectId)) throw new FactoryError("INVALID_PROJECT_ID", "The project identifier is invalid.");
   const localPath = relative(resolve(renderCacheDirectory), resolve(persistedPath));
-  if (isAbsolute(localPath) || localPath.split(sep).includes("..") || localPath !== `${projectId}${sep}final-video.mp4`) throw new FactoryError("INVALID_VIDEO_PATH", "The rendered output is outside the project render cache.");
+  if (isAbsolute(localPath) || localPath.split(sep).includes("..") || ![`${projectId}${sep}final-video.mp4`, `${projectId}${sep}final-video-v2.mp4`, `${projectId}${sep}final-video-v3.mp4`].includes(localPath)) throw new FactoryError("INVALID_VIDEO_PATH", "The rendered output is outside the project render cache.");
   return resolve(persistedPath);
 }
 
