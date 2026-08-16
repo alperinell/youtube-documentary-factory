@@ -53,7 +53,7 @@ export const buildViewerScenePlan = (scene: Scene, asset?: Asset): ViewerScenePl
   let renderVisualType: RenderVisualType;
   if (realMedia && (scene.visualType === "STOCK_VIDEO" || scene.visualType === "B_ROLL" || scene.visualType === "STOCK_IMAGE")) renderVisualType = "REAL_MEDIA";
   else if (scene.visualType === "DOCUMENT" && !documentValid) renderVisualType = "INFOGRAPHIC";
-  else if ((scene.visualType === "STOCK_VIDEO" || scene.visualType === "B_ROLL") && !realMedia) renderVisualType = "INFOGRAPHIC";
+  else if ((scene.visualType === "STOCK_VIDEO" || scene.visualType === "B_ROLL" || scene.visualType === "STOCK_IMAGE") && !realMedia) renderVisualType = "INFOGRAPHIC";
   else if (scene.visualType === "CHART" && !chartValid) renderVisualType = "INFOGRAPHIC";
   else renderVisualType = scene.visualType;
   const text: ViewerText[] = [];
@@ -61,7 +61,7 @@ export const buildViewerScenePlan = (scene: Scene, asset?: Asset): ViewerScenePl
   if (renderVisualType === "CHART" && chartValid) { text.length = 0; text.push({ text: compact(chart!.title), role: "TITLE" }); for (let index = 0; index < Math.min(3, chart!.labels.length); index += 1) text.push({ text: compact(`${chart!.labels[index]} ${chart!.values[index]}${chart!.unit ? ` ${chart!.unit}` : ""}`), role: "METRIC" }); }
   for (const item of text) layoutText(item.text, item.role);
   const iconKey = !realMedia && (renderVisualType === "INFOGRAPHIC" || scene.visualType === "ICON_ANIMATION" || scene.visualType === "DOCUMENT") ? iconFor(scene) : null;
-  return { sceneId: scene.id, sceneNumber: scene.sceneNumber, renderVisualType, composition: chooseComposition(scene, realMedia), text: text.slice(0, 3), realMedia, acceptableFallback: !realMedia && renderVisualType !== "STOCK_VIDEO" && renderVisualType !== "B_ROLL", chartValid, documentValid, iconValid, iconKey };
+  return { sceneId: scene.id, sceneNumber: scene.sceneNumber, renderVisualType, composition: chooseComposition(scene, realMedia), text: text.slice(0, 3), realMedia, acceptableFallback: !realMedia && renderVisualType !== "STOCK_VIDEO" && renderVisualType !== "B_ROLL" && renderVisualType !== "STOCK_IMAGE", chartValid, documentValid, iconValid, iconKey };
 };
 
 export const evaluateViewerPlan = (plan: ViewerScenePlan): ViewerQuality => {

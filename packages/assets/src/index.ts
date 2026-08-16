@@ -20,6 +20,31 @@ const stripHtml = (value?: string): string | undefined => value?.replace(/<[^>]*
 const clamp = (value: number): number => Math.max(0, Math.min(100, Math.round(value * 100) / 100));
 
 export const isCommercialCompatibleLicense = (name?: string, url?: string): boolean => Boolean(name && allowedLicenses.test(name) && !rejectedLicenses.test(name) && (/creativecommons|publicdomain|wikimedia/i.test(url ?? "") || /public domain/i.test(name)));
+export const hasExplicitSemanticRelation = (scene: Scene, candidate: AssetCandidate, relevanceScore: number): boolean => {
+  if (relevanceScore >= 70) return true;
+  if (relevanceScore < 65) return false;
+  const intent = `${scene.visualIntent ?? ""} ${scene.visualDescription ?? ""} ${(scene.searchQueries ?? []).join(" ")}`.toLowerCase();
+  const haystack = `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.sourceUrl ?? ""}`.toLowerCase();
+  const explicitEntities = [
+    /\b(cockpit|flight deck|yoke|simulator)\b/i,
+    /\b(faa|ntsb|regulat|authority|oversight|statement)\b/i,
+    /\b(grounded|paine field|parked|storage)\b/i,
+    /\b(renton|factory|assembly|manufactur|everett)\b/i,
+    /\b(sensor|mcas|angle of attack|software|leap-1b)\b/i,
+    /\b(lion air|ethiopian)\b/i,
+    /\b(airbus|a320|a320neo)\b/i,
+    /\b(airport|gate|terminal|runway|tarmac|take off|landing)\b/i,
+    /\b(boeing 737|737 max|737-8|737-9)\b/i
+  ];
+  for (const pattern of explicitEntities) {
+    if (pattern.test(intent) && pattern.test(haystack)) return true;
+  }
+  const stopwords = new Set(["support", "without", "adding", "factual", "claims", "documentary", "footage", "with", "from", "that", "this", "into", "what", "keeps", "happening", "really", "sells", "the", "and", "for", "boeing", "aircraft", "airplane", "plane"]);
+  const intentTerms = [...new Set(intent.split(/\W+/).filter((w) => w.length > 3 && !stopwords.has(w)))];
+  const matched = intentTerms.filter((term) => haystack.includes(term));
+  return matched.length >= 2;
+};
+
 export const scoreAssetCandidate = (scene: Scene, candidate: AssetCandidate): AssetScores => {
   const intent = `${scene.visualIntent ?? ""} ${scene.visualDescription ?? ""} ${(scene.searchQueries ?? []).join(" ")}`.toLowerCase();
   const stopwords = new Set(["support", "without", "adding", "factual", "claims", "documentary", "footage", "with", "from", "that", "this", "into", "what", "keeps", "happening", "really", "sells", "the", "and", "for"]);
@@ -29,12 +54,15 @@ export const scoreAssetCandidate = (scene: Scene, candidate: AssetCandidate): As
   const isAviation = /\b(boeing|737|max|aircraft|aviation|airliner|airplane|flight|cockpit|faa|ntsb|lion air|ethiopian|renton|paine field|sensor|runway|airport|pilot)\b/i.test(haystack);
   const subjectBonus = isAviation && /\b(boeing|737|max|aircraft|aviation|airliner|airplane|flight|cockpit|faa|ntsb|lion air|ethiopian|renton|paine field|sensor|runway|airport|pilot)\b/i.test(intent) ? 35 : 0;
   let specificBonus = 0;
-  if (/\b(737|max)\b/i.test(haystack) && /\b(737|max)\b/i.test(intent)) specificBonus += 25;
+  if (/\b(737|max)\b/i.test(haystack) && /\b(737|max)\b/i.test(intent)) specificBonus += 20;
   if (/\b(cockpit|flight deck)\b/i.test(haystack) && /\b(cockpit|flight deck|pilot|control)\b/i.test(intent)) specificBonus += 30;
   if (/\b(faa|ntsb|investigation)\b/i.test(haystack) && /\b(faa|ntsb|regulat|certif|investig)\b/i.test(intent)) specificBonus += 30;
   if (/\b(grounded|paine field)\b/i.test(haystack) && /\b(ground|park|stop|suspend)\b/i.test(intent)) specificBonus += 30;
   if (/\b(renton|factory|assembly)\b/i.test(haystack) && /\b(factory|manufactur|product|line)\b/i.test(intent)) specificBonus += 30;
   if (/\b(sensor|angle of attack)\b/i.test(haystack) && /\b(sensor|mcas|angle of attack|software)\b/i.test(intent)) specificBonus += 30;
+  if (/\b(airport|gate|terminal|runway|tarmac|take off|landing|takeoff)\b/i.test(haystack) && /\b(airport|gate|terminal|runway|tarmac|take off|landing|takeoff|airliner|flight)\b/i.test(intent)) specificBonus += 25;
+  if (/\b(airbus|a320|a320neo|competitor)\b/i.test(haystack) && /\b(airbus|a320|compet|rival)\b/i.test(intent)) specificBonus += 30;
+  if (/\b(united|delta|southwest|ryanair|american|alaska|turkish|icelandair|lion air|ethiopian)\b/i.test(haystack) && /\b(airline|fleet|carrier|operator|customer|order)\b/i.test(intent)) specificBonus += 20;
   const relevanceScore = clamp(isAviation ? tokenMatch * 40 + subjectBonus + specificBonus : tokenMatch * 20);
   const pixels = (candidate.width ?? 0) * (candidate.height ?? 0);
   const resolution = pixels >= 1920 * 1080 ? 100 : pixels >= 1280 * 720 ? 80 : pixels >= 640 * 360 ? 40 : 15;
@@ -105,7 +133,27 @@ export class AssetFactory {
   private readonly minimum: number; private readonly cache: string; private readonly downloader: SafeAssetDownloader; private readonly gate: ProviderPolicyGate;
   constructor(private readonly database: SqliteDatabase, private readonly providers: AssetProvider[], private readonly options: AssetFactoryOptions, gate?: ProviderPolicyGate) { this.minimum = options.minimumAssetScore ?? 60; this.cache = resolve(options.cacheDirectory ?? "data/assets"); this.downloader = new SafeAssetDownloader({ ...(options.maxDownloadBytes !== undefined ? { maxDownloadBytes: options.maxDownloadBytes } : {}), ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}), ...(options.maxRedirects !== undefined ? { maxRedirects: options.maxRedirects } : {}) }); this.gate = gate ?? new ProviderPolicyGate(options.freeMode); if (!Number.isFinite(this.minimum) || this.minimum < 0 || this.minimum > 100) throw new FactoryError("INVALID_ASSET_SCORE_THRESHOLD", "Minimum asset score must be between 0 and 100"); }
   async acquireProject(projectId: string): Promise<Metadata> { const board = this.database.getStoryboard(projectId); if (!board || board.status !== "COMPLETE") throw new FactoryError("STORYBOARD_NOT_COMPLETE", "Asset acquisition requires a complete storyboard"); const scenes = this.database.listScenes(board.id); this.database.recordActivity({ projectId, eventType: "ASSET_ACQUISITION_STARTED", message: `Asset acquisition started for ${scenes.length} scenes`, metadata: { storyboardId: board.id, freeMode: this.options.freeMode } }); for (const scene of scenes) { const prior = this.database.getAssetSceneCheckpoint(scene.id); if (prior?.status === "READY" || prior?.status === "READY_WITH_FALLBACK") continue; await this.acquireScene(projectId, scene); } const checkpoints = this.database.listAssetSceneCheckpoints(projectId); const ready = checkpoints.filter((item) => item.status === "READY").length; const fallback = checkpoints.filter((item) => item.status === "READY_WITH_FALLBACK").length; const failed = checkpoints.filter((item) => item.status === "FAILED").length; this.database.recordActivity({ projectId, eventType: "ASSET_FACTORY_COMPLETED", message: `Asset Factory complete: ${ready} primary, ${fallback} fallback, ${failed} failed`, metadata: { totalScenes: scenes.length, ready, fallback, failed, externalCostUsd: 0 } }); return { totalScenes: scenes.length, primary: ready, fallback, failed, freeMode: this.options.freeMode, externalCostUsd: 0 }; }
-  async refreshFallbacks(projectId: string): Promise<Metadata> { const board = this.database.getStoryboard(projectId); if (!board || board.status !== "COMPLETE") throw new FactoryError("STORYBOARD_NOT_COMPLETE", "Asset refresh requires a complete storyboard"); const scenes = this.database.listScenes(board.id); const targets = scenes.filter((scene) => { const checkpoint = this.database.getAssetSceneCheckpoint(scene.id); const selected = checkpoint?.selectedAssetId ? this.database.listAssetsForScene(scene.id).find((asset) => asset.id === checkpoint.selectedAssetId) : undefined; return checkpoint?.status === "READY_WITH_FALLBACK" || !checkpoint?.selectedAssetId || Boolean(selected?.isFallback) || Boolean(selected && selected.overallAssetScore < this.minimum); }); this.database.recordActivity({ projectId, eventType: "ASSET_QUALITY_REFRESH_STARTED", message: `Production asset refresh started for ${targets.length} fallback or recoverable scenes`, metadata: { targetScenes: targets.length, freeMode: this.options.freeMode } }); for (const scene of targets) await this.acquireScene(projectId, scene); const checkpoints = this.database.listAssetSceneCheckpoints(projectId); const ready = checkpoints.filter((item) => item.status === "READY").length; const fallback = checkpoints.filter((item) => item.status === "READY_WITH_FALLBACK").length; return { totalScenes: scenes.length, refreshedScenes: targets.length, primary: ready, fallback, externalCostUsd: 0 }; }
+  async refreshFallbacks(projectId: string): Promise<Metadata> {
+    const board = this.database.getStoryboard(projectId);
+    if (!board || board.status !== "COMPLETE") throw new FactoryError("STORYBOARD_NOT_COMPLETE", "Asset refresh requires a complete storyboard");
+    const scenes = this.database.listScenes(board.id);
+    const targets = scenes.filter((scene) => {
+      const checkpoint = this.database.getAssetSceneCheckpoint(scene.id);
+      const selected = checkpoint?.selectedAssetId ? this.database.listAssetsForScene(scene.id).find((asset) => asset.id === checkpoint.selectedAssetId) : undefined;
+      const isLowRelevanceRealMedia = Boolean(
+        selected &&
+        !selected.isFallback &&
+        (selected.relevanceScore < 65 || (selected.relevanceScore < 70 && !hasExplicitSemanticRelation(scene, { providerAssetId: selected.providerAssetId ?? "", sourceUrl: selected.sourceUrl ?? "", canonicalUrl: selected.canonicalUrl ?? "", title: selected.searchQuery ?? "", ...(selected.attributionText ? { description: selected.attributionText } : {}) }, selected.relevanceScore)))
+      );
+      return checkpoint?.status === "READY_WITH_FALLBACK" || !checkpoint?.selectedAssetId || Boolean(selected?.isFallback) || Boolean(selected && selected.overallAssetScore < this.minimum) || isLowRelevanceRealMedia;
+    });
+    this.database.recordActivity({ projectId, eventType: "ASSET_QUALITY_REFRESH_STARTED", message: `Production asset refresh started for ${targets.length} fallback or recoverable scenes`, metadata: { targetScenes: targets.length, freeMode: this.options.freeMode } });
+    for (const scene of targets) await this.acquireScene(projectId, scene);
+    const checkpoints = this.database.listAssetSceneCheckpoints(projectId);
+    const ready = checkpoints.filter((item) => item.status === "READY").length;
+    const fallback = checkpoints.filter((item) => item.status === "READY_WITH_FALLBACK").length;
+    return { totalScenes: scenes.length, refreshedScenes: targets.length, primary: ready, fallback, externalCostUsd: 0 };
+  }
   private async acquireScene(projectId: string, scene: Scene): Promise<void> { this.database.upsertAssetSceneCheckpoint({ projectId, sceneId: scene.id, status: "PROCESSING", incrementAttempts: true, metadata: { phase: "PREPARING" } }); try { if (programmaticTypes.has(scene.visualType)) { const made = await createProgrammaticAsset(scene, this.cache); const asset = this.persistLocal(projectId, scene, made, scene.visualType, "programmatic", false); this.ready(projectId, scene, asset, false); return; } if (scene.visualType === "DOCUMENT" && scene.documentSpec) { const source = this.database.getResearchSource(scene.documentSpec.sourceId); if (source.projectId === projectId && source.primarySource && source.status === "RETRIEVED") { const made = await createProgrammaticAsset(scene, this.cache, source); const asset = this.persistLocal(projectId, scene, made, "DOCUMENT", "official-document-reference", false, source); this.ready(projectId, scene, asset, false); return; } } const ranked = await this.rankCandidates(projectId, scene); let selected: Asset | null = null; const failures: string[] = []; for (const entry of ranked.slice(0, 3)) try { selected = await this.downloadCandidate(projectId, scene, entry); break; } catch (error) { failures.push(error instanceof Error ? error.message.slice(0, 180) : "Candidate download failed"); } if (selected) { this.ready(projectId, scene, selected, false); return; } const fallback = await this.makeFallback(projectId, scene, ranked.length ? `Eligible candidates failed integrity/download validation: ${failures.join(" | ") || "unspecified"}` : "No commercial-compatible candidate met the acceptance threshold"); this.ready(projectId, scene, fallback, true); } catch (error) { this.database.upsertAssetSceneCheckpoint({ projectId, sceneId: scene.id, status: "FAILED", error: error instanceof Error ? error.message : "Asset acquisition failed", metadata: { phase: "FAILED" } }); throw error; } }
   private ready(projectId: string, scene: Scene, asset: Asset, fallback: boolean): void { this.database.upsertAssetSceneCheckpoint({ projectId, sceneId: scene.id, status: fallback ? "READY_WITH_FALLBACK" : "READY", selectedAssetId: asset.id, metadata: { phase: "COMPLETE" } }); }
   private persistLocal(projectId: string, scene: Scene, made: { localPath: string; mimeType: string; sha256: string; bytes: number }, type: SceneVisualType, provider: string, isFallback: boolean, source?: ResearchSource, fallbackReason?: string): Asset { return this.database.upsertAsset({ projectId, sceneId: scene.id, assetType: type, provider, providerAssetId: `${scene.id}:${provider}`, ...(source ? { sourceUrl: source.url } : {}), canonicalUrl: source?.url ?? `local:${made.localPath}`, creator: source?.publisher ?? "Documentary Factory", licenseName: source ? "Official source reference — linked, not copied" : "CC0 programmatic output", licenseUrl: source?.url ?? "https://creativecommons.org/publicdomain/zero/1.0/", attributionRequired: Boolean(source), ...(source ? { attributionText: `${source.publisher}: ${source.title}` } : {}), localPath: made.localPath, mimeType: made.mimeType, fileSizeBytes: made.bytes, sha256: made.sha256, relevanceScore: isFallback ? 85 : 100, qualityScore: isFallback ? 90 : 100, licenseScore: 100, overallAssetScore: isFallback ? 89 : 100, status: isFallback ? "FALLBACK" : "READY", isFallback, ...(isFallback ? { fallbackReason: fallbackReason ?? "Primary media unavailable or below threshold" } : {}), metadata: source ? { documentSourceId: source.id, linkedNotCopied: true } : { rendererReady: true } }); }
@@ -183,13 +231,18 @@ export class AssetFactory {
           const used = Math.max(usedCounts.get(candidate.providerAssetId) ?? 0, usedCounts.get(candidate.canonicalUrl ?? "") ?? 0);
           const duplicatePenalty = used > 0 ? (used >= 3 ? 35 : used * 12) : 0;
           const scores = { ...base, overallAssetScore: clamp(base.overallAssetScore - duplicatePenalty) };
-          if (candidate.downloadUrl && scores.licenseScore === 100 && scores.relevanceScore >= 50 && scores.overallAssetScore >= this.minimum && (!candidate.attributionRequired || Boolean(candidate.attributionText && candidate.licenseUrl))) {
+          const isAcceptedRelevance = scores.relevanceScore >= 70 || (scores.relevanceScore >= 65 && hasExplicitSemanticRelation(scene, candidate, scores.relevanceScore));
+          if (candidate.downloadUrl && scores.licenseScore === 100 && isAcceptedRelevance && scores.overallAssetScore >= this.minimum && (!candidate.attributionRequired || Boolean(candidate.attributionText && candidate.licenseUrl))) {
             ranked.push({ candidate, scores, provider, query, duplicatePenalty });
           }
         }
       }
     }
-    return ranked.sort((a, b) => b.scores.overallAssetScore - a.scores.overallAssetScore || b.scores.relevanceScore - a.scores.relevanceScore);
+    return ranked.sort((a, b) => {
+      const relDiff = b.scores.relevanceScore - a.scores.relevanceScore;
+      if (Math.abs(relDiff) > 0.01) return relDiff;
+      return b.scores.overallAssetScore - a.scores.overallAssetScore;
+    });
   }
   private async downloadCandidate(projectId: string, scene: Scene, entry: Ranked): Promise<Asset> { const raw = entry.candidate; const cached = this.database.findCachedAsset(entry.provider.descriptor.id, raw.providerAssetId, raw.canonicalUrl); let localPath = cached?.localPath ?? null; let sha = cached?.sha256 ?? null; let mime = cached?.mimeType ?? null; let bytes = cached?.fileSizeBytes ?? null; let finalUrl = raw.downloadUrl!; if (!localPath || !sha) { const extension = extname(new URL(raw.downloadUrl!).pathname) || ".media"; localPath = join(this.cache, entry.provider.descriptor.id, `${raw.providerAssetId.replace(/[^a-z0-9_-]/gi, "_")}${extension}`); const downloaded = await this.downloader.download(raw.downloadUrl!, localPath); sha = downloaded.sha256; mime = downloaded.mimeType; bytes = downloaded.bytes; finalUrl = downloaded.finalUrl; } return this.database.upsertAsset({ projectId, sceneId: scene.id, assetType: scene.visualType, provider: entry.provider.descriptor.id, providerAssetId: raw.providerAssetId, sourceUrl: raw.sourceUrl, canonicalUrl: raw.canonicalUrl, ...(raw.creator ? { creator: raw.creator } : {}), ...(raw.licenseName ? { licenseName: raw.licenseName } : {}), ...(raw.licenseUrl ? { licenseUrl: raw.licenseUrl } : {}), ...(raw.attributionRequired !== undefined ? { attributionRequired: raw.attributionRequired } : {}), ...(raw.attributionText ? { attributionText: raw.attributionText } : {}), localPath, ...(mime ?? raw.mimeType ? { mimeType: (mime ?? raw.mimeType)! } : {}), ...(raw.width !== undefined ? { width: raw.width } : {}), ...(raw.height !== undefined ? { height: raw.height } : {}), ...(raw.durationSeconds !== undefined ? { durationSeconds: raw.durationSeconds } : {}), ...(bytes !== null ? { fileSizeBytes: bytes } : {}), sha256: sha, searchQuery: entry.query, ...entry.scores, status: "READY", metadata: { duplicatePenalty: entry.duplicatePenalty, downloadUrl: finalUrl } }); }
   private async makeFallback(projectId: string, scene: Scene, reason: string): Promise<Asset> { const made = await createProgrammaticAsset({ ...scene, visualType: scene.fallbackVisualType }, this.cache); return this.persistLocal(projectId, scene, made, scene.fallbackVisualType, "programmatic-fallback", true, undefined, reason); }
