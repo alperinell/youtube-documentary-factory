@@ -43,6 +43,11 @@ try {
   });
 
   const realMedia = results.filter((r) => r.isRealMedia);
+  const realMediaGte70 = realMedia.filter((r) => r.relevanceScore >= 70);
+  const realMedia65To70 = realMedia.filter((r) => r.relevanceScore >= 65 && r.relevanceScore < 70);
+  const realMediaLt65 = realMedia.filter((r) => r.relevanceScore < 65);
+  const avgRealMediaRelevance = realMedia.length ? Math.round((realMedia.reduce((s, r) => s + r.relevanceScore, 0) / realMedia.length) * 10) / 10 : 0;
+  const lowestRealMediaRelevance = realMedia.length ? Math.min(...realMedia.map((r) => r.relevanceScore)) : 0;
   const meaningfulProg = results.filter((r) => r.classification === "MEANINGFUL_PROGRAMMATIC");
   const genericFallback = results.filter((r) => r.classification === "GENERIC_FALLBACK");
   const firstThirty = results.filter((r) => r.sceneNumber <= 4);
@@ -51,21 +56,26 @@ try {
 
   const summary = {
     totalScenes: results.length,
-    realMediaCount: realMedia.length,
+    selectedRealMediaCount: realMedia.length,
     realMediaPercent: (realMedia.length / results.length * 100).toFixed(1) + "%",
-    meaningfulProgCount: meaningfulProg.length,
-    meaningfulProgPercent: (meaningfulProg.length / results.length * 100).toFixed(1) + "%",
+    realMediaRelevanceGte70Count: realMediaGte70.length,
+    realMediaRelevance65To70Count: realMedia65To70.length,
+    realMediaRelevanceLt65Count: realMediaLt65.length,
+    averageSelectedRealMediaRelevance: avgRealMediaRelevance,
+    lowestSelectedRealMediaRelevance: lowestRealMediaRelevance,
+    meaningfulProgrammaticCount: meaningfulProg.length,
+    meaningfulProgrammaticPercent: (meaningfulProg.length / results.length * 100).toFixed(1) + "%",
     genericFallbackCount: genericFallback.length,
     genericFallbackPercent: (genericFallback.length / results.length * 100).toFixed(1) + "%",
     realPlusMeaningfulPercent: ((realMedia.length + meaningfulProg.length) / results.length * 100).toFixed(1) + "%",
-    avgViewerScore,
-    firstThirtyAvg,
+    viewerVisualScore: avgViewerScore,
+    first30SecScore: firstThirtyAvg,
     targetCriteria: {
-      "real media >= 35%": realMedia.length / results.length >= 0.35,
+      "selected real media <65 = 0": realMediaLt65.length === 0,
       "generic fallback <= 20%": genericFallback.length / results.length <= 0.20,
       "real + meaningful >= 90%": (realMedia.length + meaningfulProg.length) / results.length >= 0.90,
-      "first 30 sec >= 80": firstThirtyAvg >= 80,
-      "overall score >= 80": avgViewerScore >= 80,
+      "viewer visual score >= 80": avgViewerScore >= 80,
+      "first 30 sec score >= 80": firstThirtyAvg >= 80,
       "hard failures = 0": results.every((r) => r.hardFailures.length === 0)
     }
   };

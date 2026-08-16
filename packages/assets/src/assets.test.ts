@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Scene } from "@factory/domain";
 import type { AssetCandidate } from "@factory/providers";
-import { SafeAssetDownloader, WikimediaCommonsProvider, assertPublicAssetUrl, isCommercialCompatibleLicense, scoreAssetCandidate } from "./index.js";
+import { SafeAssetDownloader, WikimediaCommonsProvider, assertPublicAssetUrl, hasExplicitSemanticRelation, isCommercialCompatibleLicense, scoreAssetCandidate } from "./index.js";
 
 const scene = { visualType: "STOCK_VIDEO", visualIntent: "Boeing aircraft documentary footage", visualDescription: "A Boeing 737 aircraft in flight", searchQueries: ["Boeing 737 aircraft"], durationEstimate: 8 } as Scene;
 const candidate = (overrides: Partial<AssetCandidate> = {}): AssetCandidate => ({ providerAssetId: "asset-1", sourceUrl: "https://commons.wikimedia.org/wiki/File:Aircraft.jpg", canonicalUrl: "https://commons.wikimedia.org/wiki/File:Aircraft.jpg", downloadUrl: "https://upload.wikimedia.org/aircraft.jpg", title: "Boeing 737 aircraft", description: "Commercial aircraft in flight", licenseName: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", width: 1920, height: 1080, durationSeconds: 12, ...overrides });
@@ -75,5 +75,25 @@ describe("Wikimedia adapter", () => {
     const fetchImpl = vi.fn(async () => Response.json({ query: { pages: [{ pageid: 42, title: "File:Boeing 737 MAX.jpg", imageinfo: [{ url: "https://upload.wikimedia.org/file.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Boeing_737_MAX.jpg", mime: "image/jpeg", width: 2400, height: 1350, size: 1234, extmetadata: { LicenseShortName: { value: "CC BY-SA 4.0" }, LicenseUrl: { value: "https://creativecommons.org/licenses/by-sa/4.0/" }, Artist: { value: "<b>Jane Doe</b>" }, ImageDescription: { value: "Boeing 737 MAX on runway" } } }] }] } })) as unknown as typeof fetch;
     const result = await new WikimediaCommonsProvider(fetchImpl).invoke({ projectId: "p", operation: "asset-search", input: { query: "Boeing 737 MAX", mediaType: "IMAGE" } });
     expect(result.assets[0]).toMatchObject({ providerAssetId: "42", creator: "Jane Doe", licenseName: "CC BY-SA 4.0", attributionRequired: true, width: 2400 });
+  });
+});
+
+describe("selection quality rules", () => {
+  it("evaluates explicit semantic relationship for relevance scores", () => {
+    const s = { visualIntent: "Boeing 737 cockpit controls during flight", visualDescription: "Cockpit instruments", searchQueries: ["flight simulator cockpit"] } as Scene;
+    const c1 = candidate({ title: "Boeing 737 cockpit during flight", description: "Pilots operating flight deck controls" });
+    const c2 = candidate({ title: "Random generic airport building", description: "Terminal building from far" });
+
+    expect(hasExplicitSemanticRelation(s, c1, 75)).toBe(true);
+    expect(hasExplicitSemanticRelation(s, c2, 60)).toBe(false);
+    expect(hasExplicitSemanticRelation(s, c1, 68)).toBe(true);
+    expect(hasExplicitSemanticRelation(s, c2, 68)).toBe(false);
+  });
+
+  it("calculates high relevance scores for strong topic-specific intent matches", () => {
+    const cockpitScene = { visualType: "STOCK_VIDEO", visualIntent: "Boeing 737 cockpit view", visualDescription: "Flight deck controls and instruments", searchQueries: ["Boeing 737 cockpit"] } as Scene;
+    const cockpitCandidate = candidate({ title: "Boeing 737 cockpit during flight", description: "Flight deck of a 737 aircraft" });
+    const score = scoreAssetCandidate(cockpitScene, cockpitCandidate);
+    expect(score.relevanceScore).toBeGreaterThanOrEqual(70);
   });
 });

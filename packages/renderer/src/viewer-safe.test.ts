@@ -29,4 +29,13 @@ describe("viewer-safe renderer contract", () => {
     expect(isBannedViewerText("FACT 2")).toBe(true);
     expect(isBannedViewerText("346 PEOPLE")).toBe(false);
   });
+
+  it("classifies fallback stock image as meaningful programmatic visual", () => {
+    const imageScene = scene({ visualType: "STOCK_IMAGE", visualIntent: "Renton factory assembly line", visualDescription: "Boeing factory floor" });
+    const plan = buildViewerScenePlan(imageScene, jsonAsset);
+    expect(plan.renderVisualType).toBe("INFOGRAPHIC");
+    const quality = evaluateViewerPlan(plan);
+    expect(quality.classification).toBe("MEANINGFUL_PROGRAMMATIC");
+    expect(quality.genericFallback).toBe(false);
+  });
 });
